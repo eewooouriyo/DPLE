@@ -581,7 +581,7 @@ test("server binds to the explicitly configured loopback IP", async () => {
       req.on("error", reject);
     });
     assert.equal(overflow, 503, "server must reject requests above max.joins");
-    child.stdin.write("reject 1\\n");
+    child.stdin.write("reject 1\n");
     const response = await responsePromise;
     assert.equal(response.status, 403);
     assert.equal(response.body, "Forbidden");
