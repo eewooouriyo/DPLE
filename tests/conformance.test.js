@@ -536,7 +536,7 @@ test("server binds to the explicitly configured loopback IP", async () => {
   fs.writeFileSync(file, [
     "<type:dtech:code>",
     "@command.console.info.==true",
-    `@command.start.server.port."${port}".max.joins=="2".IP:"127.0.0.1"`
+    `@command.start.server.port."${port}".max.joins=="1".IP:"127.0.0.1"`
   ].join("\n"));
   const child = require("node:child_process").spawn(process.execPath, [interpreter, file], {
     cwd: dir, stdio: ["pipe", "pipe", "pipe"]
@@ -573,10 +573,18 @@ test("server binds to the explicitly configured loopback IP", async () => {
       };
       poll();
     });
-    child.stdin.write("accept 1\n");
+    const overflow = await new Promise((resolve, reject) => {
+      const req = http.get({host:"127.0.0.1",port,path:"/overflow"}, res => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode));
+      });
+      req.on("error", reject);
+    });
+    assert.equal(overflow, 503, "server must reject requests above max.joins");
+    child.stdin.write("reject 1\\n");
     const response = await responsePromise;
-    assert.equal(response.status, 200);
-    assert.equal(response.body, "OK");
+    assert.equal(response.status, 403);
+    assert.equal(response.body, "Forbidden");
 
     const os = require("node:os");
     const externalIp = Object.values(os.networkInterfaces()).flat().find(item => item && item.family === "IPv4" && !item.internal)?.address;
