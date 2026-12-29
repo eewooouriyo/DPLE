@@ -17,7 +17,7 @@ El servidor muestra:
 - Server logs: registro de todas las conexiones entrantes
 - Requests: detalles de cada solicitud HTTP (método, URL, IP del cliente)
 - Network traffic: información de la actividad de red
-- SUDO@SERVER-:=> prompt interactivo para aceptar o rechazar conexiones
+- SUDO@SERVER-> prompt para aceptar, rechazar conexiones y ejecutar comandos 
 Ejemplo:
 @command.start.server.port."8080".max.joins=="5"
 Esto inicia un servidor en el puerto 8080 que acepta máximo 5 conexiones simultáneas)
@@ -28,7 +28,11 @@ network.connect en tu codigo)
 (subcomandos de .get: 
 create|crea una variable, la variable debe ser especificada con int, string, bool o float 
 ejemplo: 
-@command.get.create.variable.int.#health 
+@command.get.create.variable.int.#health)
+
+@command.get.create.dynamic
+(subcomandos de .dynamic
+es practicamente una variable normal pero puede ser cambiada sin necesidad de ponerlo explicitamente en el codigo)
 
 @@input consigue el input que se este poniendo del teclado
 @@input.mouse consigue el imput del mouse
@@ -37,20 +41,14 @@ ejemplo:
 
 
 @command.console.(tipo).==true o false indica si el programa dara mensajes de error a la consola
-
 (subcomandos/tipos de .console.: 
 info |muestra informacion, y tambien puedes poner ("(tutextoaqui)") para que en la consola salga tu texto 
 ejemplo: 
-@command.console.info("Hola desde D-TECH") salida: Hola desde D-TECH
-
+@command.console.info("Hola desde D-TECH") salida (en consola): Hola desde D-TECH
 debug |muestra cosas posiblemente necesarias para debuggear, 
-
 warning |te avisa sobre cosas que podrian romper tu codigo, 
-
 error |te indica los errores que ocurren, 
-
-all |da TODA la informacion que los demas dan incluyendo crear un archivo.log aunque el nombre todavia es customisable
-
+all |da TODA la informacion que los demas dan incluyendo crear un archivo.log aunque el nombre todavia es customizable
 log |crea registros de lo que todos dicen (junta todos los mensajes de consola) y los pone en un archivo .log con timestamps dentro del 
 mismo archivo.log
 (sub-subcomandos de .log: 
@@ -74,7 +72,9 @@ read lee un archivo pre-generado o pre-hecho o alguno hecho por file.(laruta).wr
 write."(nombre)".("contenido") escribe un archivo)
 
 
-for.(segundos) |se repite las veces que le digas el bloque indicado 
+for.(inicio,condicion,cambio) | un bucle for 
+
+repeat.(numero) | ejecuta un bloque las veecs que le digas  
 
 instruccion.(prioridad del 0 al 10) |manda una instrucion a el programa que debe hacer si o si puede ser usado cuando se necesita hacer algo super importante
 
@@ -92,7 +92,7 @@ if  |si X cosa es,ase o usa Y cosa ejemplo if.#life.using.#health.set.#health.to
 else si no se logran los requerimientos del if entonces aser esto otro else.set.#health.to.100
 elseif si la condicion anterior no pasa entonces evalua una nueva condicion
 
-while("condicion").then  mientras que X cosa use o sea Y cosa pasa Z cosa
+while("condicion")  mientras que X cosa use o sea Y cosa pasa Z cosa
 
 function una funcion crea tu propia funcion ejemplo function.heal y despues puedes hacer heal()
 
@@ -140,7 +140,8 @@ string |te deja asignarlo a una variable cuando se crea, sirve para representar 
 bool |te deja asignarlo a una variable cuando se crea, sirve para representar 2 estados true y false (padre de true y false)
 
 
-# |inicio de una variable ejemplo: #dinero sin el # el codigo lo ignora por completo
+# |inicio de una variable ejemplo: #dinero 
+sin el # el codigo lo ignora por completo
 
 
 print te deja poner texto asi -> ("hola mundo") resultado: hola mundo
@@ -157,6 +158,7 @@ send("Mensaje") manda un mensaje globalmente
 when se usa cuando se necesita especificar que aser cuando a una variable le pasa algo o obtiene un mensaje 
 ejemplo :
 when.received("mensaje").set.#health.to.100-1
+
 wait.(segundos) espera la candidad especificada antes de aser otra accion
 
 } cierra un bloque tiene que ser en forma de escalera ejemplo 
