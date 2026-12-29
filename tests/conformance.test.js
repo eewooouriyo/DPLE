@@ -19,7 +19,8 @@ function runDtech(source, options = {}) {
       encoding: "utf8",
       input: options.input || "",
       timeout: options.timeout || 5000,
-      maxBuffer: 1024 * 1024
+      maxBuffer: 1024 * 1024,
+      env: options.env || process.env
     });
     const files = {};
     for (const name of fs.readdirSync(dir)) {
@@ -576,10 +577,42 @@ test("server binds to the explicitly configured loopback IP", async () => {
     const response = await responsePromise;
     assert.equal(response.status, 200);
     assert.equal(response.body, "OK");
+
+    const os = require("node:os");
+    const externalIp = Object.values(os.networkInterfaces()).flat().find(item => item && item.family === "IPv4" && !item.internal)?.address;
+    if (externalIp) {
+      const externallyReachable = await new Promise(resolve => {
+        const socket = net.connect({host:externalIp,port}, () => { socket.destroy(); resolve(true); });
+        socket.on("error", () => resolve(false));
+        socket.setTimeout(500, () => { socket.destroy(); resolve(false); });
+      });
+      assert.equal(externallyReachable, false, "server must bind only to configured loopback IP");
+    }
+
     child.stdin.write("shutdown\n");
     await new Promise(resolve => child.once("exit", resolve));
   } finally {
     if (child.exitCode === null) child.kill();
     fs.rmSync(dir, {recursive:true,force:true});
+  }
+});
+
+
+test("network.connect dispatches to the bundled Python network client", t => {
+  if (process.platform === "win32") {
+    t.skip("The lightweight fake-Python launcher is POSIX-specific.");
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dple-network-stub-"));
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  const python = path.join(bin, "python");
+  fs.writeFileSync(python, "#!/bin/sh\\nprintf 'NETWORK_CLIENT_LAUNCHED\\n'\\nexit 0\\n", {mode:0o755});
+  fs.chmodSync(python, 0o755);
+  try {
+    const out = outputOf(program("network.connect"), {env:{...process.env,PATH:bin+path.delimiter+process.env.PATH}});
+    assert.match(out, /NETWORK_CLIENT_LAUNCHED/);
+  } finally {
+    fs.rmSync(dir,{recursive:true,force:true});
   }
 });
