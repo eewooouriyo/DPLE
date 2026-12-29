@@ -249,6 +249,9 @@ function validateType(value, type) {
         case "bool":
             return typeof value === "boolean";
 
+        case "object":
+            return value !== null && typeof value === "object" && !Array.isArray(value);
+
         default:
             return true;
     }
@@ -1057,7 +1060,8 @@ function transformLine(line, lineNumber) {
             "int",
             "string",
             "bool",
-            "float"
+            "float",
+            "object"
         ].includes(parts[1])
     ) {
         return {
@@ -2106,10 +2110,10 @@ async function executeNode(node) {
             state.tipos[node.name] =
                 node.dataType;
 
-            state.variables[node.name] =
-                defaultValue(
-                    node.dataType
-                );
+            if (!hasVariable(node.name)) {
+                state.variables[node.name] =
+                    defaultValue(node.dataType);
+            }
 
             dtechInfo(
                 `Variable created: ${node.name}`
@@ -2275,7 +2279,7 @@ async function executeNode(node) {
         case "logFile":
 
             state.log.file =
-                node.file;
+                node.file.endsWith(".log") ? node.file : node.file + ".log";
 
             state.log.enabled =
                 true;
