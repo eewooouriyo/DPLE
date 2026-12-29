@@ -1125,7 +1125,7 @@ function transformLine(line, lineNumber) {
     // FILES
     // ========================================================
 
-    const documentedWrite = line.match(/^file\\.\\((.*?)\\)\\.write\\."([^"]+)"\\.\\("([\\s\\S]*)"\\)$/);
+    const documentedWrite = line.match(/^file\.\((.*?)\)\.write\."([^"]+)"\.\("([\s\S]*)"\)$/);
     if (documentedWrite) {
         return {
             type: "fileWrite",
@@ -3136,7 +3136,7 @@ function cleanPath(filePath) {
         );
 
     filePath = filePath.replace(/^["']|["']$/g, "");
-    filePath = filePath.replace(/^\\(|\\)$/g, "");
+    filePath = filePath.replace(/^\(|\)$/g, "");
 
     return path.resolve(
         path.dirname(file),
