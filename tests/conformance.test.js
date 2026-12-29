@@ -157,7 +157,7 @@ test("documentation: for(start, condition, change) loop", () => {
   const out = outputOf(program([
     "@command.get.create.variable.int.#i",
     "set.#i.to.0",
-    "for.(#i,#i<3,#i+1)",
+    "for.(set.#i.to.0,#i<3,set.#i.to.#i+1)",
     'print("FOR " #i)',
     "}",
     'print("FOR_DONE")'
@@ -187,9 +187,9 @@ test("documentation: array create/add/print/rename/delete", () => {
 test("documentation: array.remove removes the selected object, not the array", () => {
   const out = outputOf(program([
     "@command.get.create.array.string.#objects",
-    'array.add.#objects."alpha"',
-    'array.add.#objects."beta"',
-    "array.remove.#objects",
+    "@command.get.create.object.square.#obj",
+    "array.add.#objects.#obj",
+    "array.remove.(#obj)",
     "array.get.#objects.print"
   ].join("\n")));
   assert.match(out, /alpha/);
@@ -199,7 +199,7 @@ test("documentation: array.remove removes the selected object, not the array", (
 test("documentation: file write then read", () => {
   const result = runDtech(program([
     'file.(.).write."sample.txt".("content")',
-    "file.(.).read",
+    "file.(sample.txt).read",
     'print("FILE " #file)'
   ].join("\n")));
   assert.ifError(result.error);
