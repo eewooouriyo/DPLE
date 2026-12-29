@@ -37,7 +37,7 @@ function runDtech(source, options = {}) {
 function program(body, debug = true) {
   return [
     "<type:dtech:code>",
-    "@command.console.debug==true",
+    "@command.console.debug.==true",
     body
   ].join("\n");
 }
@@ -235,7 +235,7 @@ test("documentation: let/use variable transfer", () => {
 test("documentation: console.info message toggle", () => {
   const out = outputOf([
     "<type:dtech:code>",
-    "@command.console.info==true",
+    "@command.console.info.==true",
     '@command.console.info("CONSOLE_MESSAGE")'
   ].join("\n"));
   assert.match(out, /CONSOLE_MESSAGE/);
