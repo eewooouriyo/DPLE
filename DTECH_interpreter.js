@@ -1218,8 +1218,8 @@ function transformLine(line, lineNumber) {
         };
     }
 
-    if (parts[0] === "while" || /^while\\s*\\(/.test(line)) {
-        const documented = line.match(/^while\\s*\\((.+)\\)(?:\\.then)?$/);
+    if (parts[0] === "while" || /^while\s*\(/.test(line)) {
+        const documented = line.match(/^while\s*\((.+)\)(?:\.then)?$/);
         return { type: "block", blockType: "while",
             condition: documented ? documented[1].replace(/^["']|["']$/g, "") : parts.slice(1).join("."),
             body: [], line: lineNumber };
@@ -1227,7 +1227,7 @@ function transformLine(line, lineNumber) {
 
     if (parts[0] === "repeat") {
         return { type: "block", blockType: "repeat",
-            value: parts.slice(1).join(".").replace(/^\\(|\\)$/g, ""),
+            value: parts.slice(1).join(".").replace(/^\(|\)$/g, ""),
             body: [], line: lineNumber };
     }
 
