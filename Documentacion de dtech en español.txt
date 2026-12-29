@@ -58,7 +58,7 @@ mismo archivo.log
 let |dejar que X variable pueda ser usada por Y variable
 
 
-array. una lista que puede ser int, bool, string o float 
+array. una lista que puede ser int, bool, string, float u object (para guardar objetos) 
 comandos de array.: 
 get.(nombre de la lista).print consigue la lista y la imprime
 rename.(nombre) renombra una lista al nombre que quieras
@@ -77,7 +77,7 @@ for.(inicio,condicion,cambio) | un bucle for
 
 repeat.(numero) | ejecuta un bloque las veecs que le digas  
 
-instruccion.(prioridad del 0 al 10) |manda una instrucion a el programa que debe hacer si o si puede ser usado cuando se necesita hacer algo super importante
+instruccion.(prioridad del 0 al 10) |manda una instruccion al programa. Las instrucciones consecutivas se ejecutan de mayor a menor prioridad; 0 es la menor y 10 la mayor.
 
 forever se repite hasta que el programa se cierre
 
@@ -152,7 +152,7 @@ print te deja poner texto asi -> ("hola mundo") resultado: hola mundo
 print.line.(tiempo de espera) te deja poner palabras letra por letra ejemplo: print.line.5.("hola mundo") resultado: hola mundo (letra por letra con 5 segundos de diferencia)
 
 end termina el codigo
-end.repeat.(times el codigo repeat) repite el codigo las veces que le indiques
+end.repeat.(numero) vuelve a ejecutar el programa completo hasta alcanzar el numero total de ejecuciones indicado (entre 1 y 10000).
 end.wait.(tiempo en segundos que debe esperar) termina el codigo y espera la cantidad especificada en segundos
 
 send("Mensaje") manda un mensaje globalmente
@@ -176,7 +176,7 @@ aunque
 tambien es valido
 
 
-, sirve para seguir comandos o parte del codigo en otra linea 
+ , sirve para continuar un comando en la siguiente linea cuando la linea anterior termina en coma; se unen ambas partes antes de interpretar el comando 
 ejemplo: @command.let.text,    ,.users  @command.test,,   ,,.users
 
 

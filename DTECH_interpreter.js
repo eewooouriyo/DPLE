@@ -83,6 +83,7 @@ const state = {
         running: false,
         port: 1,
         maxJoins: 10,
+        host: "0.0.0.0",
         connections: 0,
         server: null,
         consoleActive: false,
@@ -247,6 +248,9 @@ function validateType(value, type) {
 
         case "bool":
             return typeof value === "boolean";
+
+        case "object":
+            return value !== null && typeof value === "object" && !Array.isArray(value);
 
         default:
             return true;
@@ -499,8 +503,15 @@ function splitMath(expression, operator) {
 // ============================================================
 
 function parseSource(content) {
-    const lines =
-        content.split(/\r?\n/);
+    const rawLines = content.split(/\r?\n/);
+    const lines = [];
+    for (let i = 0; i < rawLines.length; i++) {
+        let current = rawLines[i].trim();
+        while (current.endsWith(",") && i + 1 < rawLines.length) {
+            current = current.slice(0, -1).trimEnd() + rawLines[++i].trim().replace(/^,+/, "");
+        }
+        lines.push(current);
+    }
 
     const root = [];
     const stack = [root];
@@ -552,7 +563,7 @@ function parseSource(content) {
             continue;
         }
 
-        if (line === "}" || (line === "end" && stack.length > 1)) {
+        if (line === "}") {
             if (stack.length <= 1) {
                 dtechError("Unexpected block terminator.", lineNumber);
                 continue;
@@ -697,6 +708,9 @@ function transformLine(line, lineNumber) {
         }
     }
 
+    if (line === "@@input") return { type: "input", line: lineNumber };
+    if (line === "@@input.mouse") return { type: "mouseInput", line: lineNumber };
+
     const parts =
         line.split(".");
     // ========================================================
@@ -742,7 +756,10 @@ function transformLine(line, lineNumber) {
             parts[2] === "server"
         ) {
             let port = 1;
-            let maxJoins = 10;
+            const maxMatch = line.match(/\.max\.joins=="?(\d+)"?/);
+            let maxJoins = maxMatch ? Number(maxMatch[1]) : 10;
+            const hostMatch = line.match(/\.IP:"([^"]+)"/);
+            const host = hostMatch ? hostMatch[1] : "0.0.0.0";
 
             for (
                 let i = 3;
@@ -786,6 +803,7 @@ function transformLine(line, lineNumber) {
                 type: "startServer",
                 port,
                 maxJoins,
+                host,
                 line: lineNumber
             };
         }
@@ -1043,7 +1061,8 @@ function transformLine(line, lineNumber) {
             "int",
             "string",
             "bool",
-            "float"
+            "float",
+            "object"
         ].includes(parts[1])
     ) {
         return {
@@ -1075,7 +1094,7 @@ function transformLine(line, lineNumber) {
     }
 
     if (parts[0] === "array" && parts[1] === "delete") {
-        return { type: "arrayDelete", name: parts[2], line: lineNumber };
+        return { type: "arrayDelete", name: (parts[2] || "").replace(/^\(|\)$/g, ""), line: lineNumber };
     }
 
     if (
@@ -1084,10 +1103,8 @@ function transformLine(line, lineNumber) {
     ) {
         return {
             type: "arrayRemove",
-            name:
-                parts[2],
-            line:
-                lineNumber
+            name: (parts[2] || "").replace(/^\(|\)$/g, ""),
+            line: lineNumber
         };
     }
 
@@ -1123,6 +1140,16 @@ function transformLine(line, lineNumber) {
     // ========================================================
     // FILES
     // ========================================================
+
+    const documentedWrite = line.match(/^file\.\((.*?)\)\.write\."([^"]+)"\.\("([\s\S]*)"\)$/);
+    if (documentedWrite) {
+        return {
+            type: "fileWrite",
+            file: path.join(documentedWrite[1], documentedWrite[2]),
+            value: `"${documentedWrite[3]}"`,
+            line: lineNumber
+        };
+    }
 
     if (
         parts[0] === "file" &&
@@ -1175,15 +1202,10 @@ function transformLine(line, lineNumber) {
     if (parts[0] === "for") {
         return {
             type: "block",
-            blockType:
-                "for",
-            value:
-                parts
-                    .slice(1)
-                    .join("."),
+            blockType: "for",
+            value: parts.slice(1).join(".").replace(/^\(|\)$/g, ""),
             body: [],
-            line:
-                lineNumber
+            line: lineNumber
         };
     }
 
@@ -1218,8 +1240,8 @@ function transformLine(line, lineNumber) {
         };
     }
 
-    if (parts[0] === "while" || /^while\\s*\\(/.test(line)) {
-        const documented = line.match(/^while\\s*\\((.+)\\)(?:\\.then)?$/);
+    if (parts[0] === "while" || /^while\s*\(/.test(line)) {
+        const documented = line.match(/^while\s*\((.+)\)(?:\.then)?$/);
         return { type: "block", blockType: "while",
             condition: documented ? documented[1].replace(/^["']|["']$/g, "") : parts.slice(1).join("."),
             body: [], line: lineNumber };
@@ -1227,7 +1249,7 @@ function transformLine(line, lineNumber) {
 
     if (parts[0] === "repeat") {
         return { type: "block", blockType: "repeat",
-            value: parts.slice(1).join(".").replace(/^\\(|\\)$/g, ""),
+            value: parts.slice(1).join(".").replace(/^\(|\)$/g, ""),
             body: [], line: lineNumber };
     }
 
@@ -1480,26 +1502,22 @@ function transformLine(line, lineNumber) {
 // ============================================================
 
 async function executeNodes(nodes) {
-    for (const node of nodes) {
-
-        if (!state.running) {
-            break;
+    for (let index = 0; index < nodes.length;) {
+        if (!state.running) break;
+        if (nodes[index].type === "instruction") {
+            let end = index;
+            while (end + 1 < nodes.length && nodes[end + 1].type === "instruction") end++;
+            const batch = nodes.slice(index, end + 1).sort((a, b) => b.priority - a.priority);
+            for (const item of batch) {
+                const result = await executeNode(item);
+                if (result && ["return", "end", "repeatProgram"].includes(result.type)) return result;
+            }
+            index = end + 1;
+            continue;
         }
-
-        const result =
-            await executeNode(node);
-
-        if (
-            result &&
-            (
-                result.type === "return" ||
-                result.type === "end"
-            )
-        ) {
-            return result;
-        }
+        const result = await executeNode(nodes[index++]);
+        if (result && ["return", "end", "repeatProgram"].includes(result.type)) return result;
     }
-
     return null;
 }
 
@@ -1809,6 +1827,7 @@ async function shutdownServer() {
     state.server.pendingRequests.clear();
 
     state.running = false;
+    rl.close();
 
     console.log(
         "Server stopped."
@@ -1944,6 +1963,7 @@ async function executeNode(node) {
 
             state.server.maxJoins =
                 node.maxJoins;
+            state.server.host = node.host || "0.0.0.0";
 
             const server =
                 http.createServer(
@@ -2058,7 +2078,8 @@ async function executeNode(node) {
                     );
 
                     server.listen(
-                        state.server.port
+                        state.server.port,
+                        state.server.host
                     );
                 }
             );
@@ -2091,10 +2112,10 @@ async function executeNode(node) {
             state.tipos[node.name] =
                 node.dataType;
 
-            state.variables[node.name] =
-                defaultValue(
-                    node.dataType
-                );
+            if (!hasVariable(node.name)) {
+                state.variables[node.name] =
+                    defaultValue(node.dataType);
+            }
 
             dtechInfo(
                 `Variable created: ${node.name}`
@@ -2260,7 +2281,7 @@ async function executeNode(node) {
         case "logFile":
 
             state.log.file =
-                node.file;
+                node.file.endsWith(".log") ? node.file : node.file + ".log";
 
             state.log.enabled =
                 true;
@@ -2341,13 +2362,13 @@ async function executeNode(node) {
                     [];
             }
 
-            state.arrays[
-                node.name
-            ].push(
-                evaluate(
-                    node.value
-                )
-            );
+            const value = evaluate(node.value);
+            const arrayType = state.tipos[node.name];
+            if (arrayType && !validateType(value, arrayType)) {
+                dtechError(`Value added to ${node.name} does not match array type ${arrayType}.`, node.line);
+                return null;
+            }
+            state.arrays[node.name].push(value);
 
             return null;
 
@@ -2356,18 +2377,24 @@ async function executeNode(node) {
         // ====================================================
 
         case "arrayRemove": {
-            const array = state.arrays[node.name];
-            if (!Array.isArray(array)) {
-                dtechWarning(`Array ${node.name} does not exist.`);
-                return null;
+            const targetName = node.name;
+            const targetObject = state.variables[targetName];
+            let removed = 0;
+            for (const array of Object.values(state.arrays)) {
+                if (!Array.isArray(array)) continue;
+                for (let i = array.length - 1; i >= 0; i--) {
+                    const item = array[i];
+                    const matches = item === targetObject ||
+                        item === targetName ||
+                        (item && typeof item === "object" &&
+                         (item.name === targetName || item.id === targetName));
+                    if (matches) {
+                        array.splice(i, 1);
+                        removed++;
+                    }
+                }
             }
-            const target = node.name;
-            const index = array.findIndex(item =>
-                item === target || (item && typeof item === "object" &&
-                (item.name === target || item.id === target))
-            );
-            if (index >= 0) array.splice(index, 1);
-            else dtechWarning(`Object ${target} was not found in array.`);
+            if (!removed) dtechWarning(`Object ${targetName} was not found in any array.`);
             return null;
         }
 
@@ -2495,31 +2522,24 @@ async function executeNode(node) {
 
         case "block":
 
-            if (
-                node.blockType === "for"
-            ) {
-                const times =
-                    Number(
-                        evaluate(
-                            node.value
-                        )
-                    );
-
-                for (
-                    let i = 0;
-                    i < times;
-                    i++
-                ) {
-                    const result =
-                        await executeNodes(
-                            node.body
-                        );
-
-                    if (result) {
-                        return result;
+            if (node.blockType === "for") {
+                const clauses = String(node.value).split(",");
+                if (clauses.length !== 3) {
+                    dtechError("for requires (initialization, condition, change).", node.line);
+                    return null;
+                }
+                const [initialization, condition, change] = clauses.map(part => part.trim());
+                if (initialization) await executeCommandString(initialization);
+                let safety = 0;
+                while (evaluateCondition(condition)) {
+                    const result = await executeNodes(node.body);
+                    if (result) return result;
+                    if (change) await executeCommandString(change);
+                    if (++safety > 100000) {
+                        dtechError("For loop stopped for safety.", node.line);
+                        break;
                     }
                 }
-
                 return null;
             }
 
@@ -2696,15 +2716,14 @@ async function executeNode(node) {
         // INSTRUCTION
         // ====================================================
 
-        case "instruction":
-
-            dtechDebug(
-                `Instruction priority ${node.priority}: ${node.command}`
-            );
-
-            return await executeCommandString(
-                node.command
-            );
+        case "instruction": {
+            if (!Number.isInteger(node.priority) || node.priority < 0 || node.priority > 10) {
+                dtechError("Instruction priority must be an integer from 0 to 10.", node.line);
+                return null;
+            }
+            dtechDebug(`Instruction priority ${node.priority}: ${node.command}`);
+            return await executeCommandString(node.command);
+        }
 
         // ====================================================
         // PRINT.LINE
@@ -2770,13 +2789,16 @@ async function executeNode(node) {
         // SEND
         // ====================================================
 
-        case "send":
-
-            dtechInfo(
-                `[SEND] ${replaceVariables(node.text)}`
-            );
-
+        case "send": {
+            const message = replaceVariables(node.text);
+            dtechInfo(`[SEND] ${message}`);
+            const eventKey = `received("${message}")`;
+            for (const command of (state.eventos[eventKey] || [])) {
+                const result = await executeCommandString(command);
+                if (result) return result;
+            }
             return null;
+        }
 
         // ====================================================
         // WHEN
@@ -2844,23 +2866,12 @@ async function executeNode(node) {
         // ====================================================
 
         case "endRepeat": {
-
-            const times =
-                Number(
-                    evaluate(
-                        node.times
-                    )
-                );
-
-            for (
-                let i = 0;
-                i < times;
-                i++
-            ) {
-                // Repeat marker.
+            const times = Number(evaluate(node.times));
+            if (!Number.isSafeInteger(times) || times < 1 || times > 10000) {
+                dtechError("end.repeat requires an integer from 1 to 10000.", node.line);
+                return null;
             }
-
-            return null;
+            return { type: "repeatProgram", times };
         }
 
         // ====================================================
@@ -2903,11 +2914,15 @@ async function executeNode(node) {
                 return null;
             }
 
-            return await executeNodes(
-                state.funciones[
-                    node.name
-                ]
-            );
+            {
+                const result = await executeNodes(state.funciones[node.name]);
+                if (result && result.type === "return") {
+                    state.returnValue = result.value;
+                    state.variables["#return"] = result.value;
+                    return null;
+                }
+                return result;
+            }
 
         // ====================================================
         // USE
@@ -3127,11 +3142,8 @@ function cleanPath(filePath) {
             filePath
         );
 
-    filePath =
-        filePath.replace(
-            /^["']|["']$/g,
-            ""
-        );
+    filePath = filePath.replace(/^["']|["']$/g, "");
+    filePath = filePath.replace(/^\(|\)$/g, "");
 
     return path.resolve(
         path.dirname(file),
@@ -3199,9 +3211,14 @@ async function run() {
             "Transformation completed."
         );
 
-        await executeNodes(
-            program.body
-        );
+        let pass = 1;
+        let repeatLimit = 1;
+        do {
+            const result = await executeNodes(program.body);
+            if (result && result.type === "repeatProgram") repeatLimit = result.times;
+            else break;
+            pass++;
+        } while (pass <= repeatLimit && state.running);
 
         if (
             state.server.running
