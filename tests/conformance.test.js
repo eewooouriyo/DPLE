@@ -579,6 +579,7 @@ test("server binds to the explicitly configured loopback IP", async () => {
         res.on("end", () => resolve(res.statusCode));
       });
       req.on("error", reject);
+      setTimeout(() => req.destroy(new Error("Overflow request timed out")), 2000);
     });
     assert.equal(overflow, 503, "server must reject requests above max.joins");
     child.stdin.write("reject 1\n");
