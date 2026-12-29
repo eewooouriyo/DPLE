@@ -607,7 +607,7 @@ test("network.connect dispatches to the bundled Python network client", t => {
   const bin = path.join(dir, "bin");
   fs.mkdirSync(bin);
   const python = path.join(bin, "python");
-  fs.writeFileSync(python, "#!/bin/sh\\nprintf 'NETWORK_CLIENT_LAUNCHED\\n'\\nexit 0\\n", {mode:0o755});
+  fs.writeFileSync(python, ["#!/bin/sh", "printf 'NETWORK_CLIENT_LAUNCHED'", "exit 0", ""].join("\n"), {mode:0o755});
   fs.chmodSync(python, 0o755);
   try {
     const out = outputOf(program("network.connect"), {env:{...process.env,PATH:bin+path.delimiter+process.env.PATH}});
