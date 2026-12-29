@@ -21,12 +21,18 @@ function runDtech(source, options = {}) {
       timeout: options.timeout || 5000,
       maxBuffer: 1024 * 1024
     });
+    const files = {};
+    for (const name of fs.readdirSync(dir)) {
+      const target = path.join(dir, name);
+      if (fs.statSync(target).isFile()) files[name] = fs.readFileSync(target, "utf8");
+    }
     return {
       stdout: result.stdout || "",
       stderr: result.stderr || "",
       status: result.status,
       signal: result.signal,
       error: result.error,
+      files,
       dir
     };
   } finally {
@@ -382,4 +388,190 @@ test("documentation: return exits the function and returns control to its caller
     'print("CALLER_CONTINUES")'
   ].join("\n")));
   assert.match(out, /CALLER_CONTINUES/);
+});
+
+
+test("array.delete removes the array itself and reports a second deletion", () => {
+  const out = outputOf(program([
+    "@command.console.warning.==true",
+    "@command.get.create.array.int.#items",
+    "array.add.#items.7",
+    "array.delete.(#items)",
+    "array.delete.(#items)"
+  ].join("\n")));
+  assert.match(out, /Array #items does not exist/);
+});
+
+test("array.remove removes only the selected object and preserves other objects", () => {
+  const out = outputOf(program([
+    "@command.console.warning.==true",
+    "@command.get.create.array.string.#objects",
+    "@command.get.create.object.square.#first",
+    "@command.get.create.object.circle.#second",
+    "array.add.#objects.#first",
+    "array.add.#objects.#second",
+    "array.remove.(#first)",
+    "array.get.#objects.print"
+  ].join("\n")));
+  assert.match(out, /circle/);
+  assert.doesNotMatch(out, /square/);
+});
+
+test("array types reject values with incompatible types", () => {
+  const out = outputOf(program([
+    "@command.console.error.==true",
+    "@command.get.create.array.int.#numbers",
+    "array.add.#numbers.5",
+    'array.add.#numbers."not-a-number"',
+    "array.get.#numbers.print"
+  ].join("\n")));
+  assert.match(out, /does not match array type int/);
+  assert.match(out, /5n/);
+  assert.doesNotMatch(out, /not-a-number/);
+});
+
+test("return exposes the returned expression as #return", () => {
+  const out = outputOf(program([
+    "@command.get.create.variable.int.#x",
+    "set.#x.to.4",
+    "function.double",
+    "return.(#x*2)",
+    "}",
+    "double()",
+    'print("RETURN_VALUE " #return)'
+  ].join("\n")));
+  assert.match(out, /RETURN_VALUE 8/);
+});
+
+test("end.repeat reruns the complete program the requested total number of times", () => {
+  const out = outputOf(program([
+    "@command.get.create.variable.int.#counter",
+    "set.#counter.to.#counter+1",
+    'print("PASS " #counter)',
+    "end.repeat.(3)"
+  ].join("\n")));
+  assert.match(out, /PASS 1/);
+  assert.match(out, /PASS 2/);
+  assert.match(out, /PASS 3/);
+  assert.doesNotMatch(out, /PASS 4/);
+});
+
+test("instruction commands execute by descending priority within a consecutive batch", () => {
+  const out = outputOf(program([
+    'instruccion.1.print("LOW")',
+    'instruccion.10.print("HIGH")',
+    'instruccion.5.print("MID")'
+  ].join("\n")));
+  assert.ok(out.indexOf("HIGH") < out.indexOf("MID"));
+  assert.ok(out.indexOf("MID") < out.indexOf("LOW"));
+});
+
+test("instruction rejects priorities outside the documented range", () => {
+  const out = outputOf(program('instruccion.11.print("INVALID")'));
+  assert.match(out, /priority must be an integer from 0 to 10/);
+  assert.doesNotMatch(out, /INVALID/);
+});
+
+test("console all writes timestamped log output", () => {
+  const result = runDtech([
+    "<type:dtech:code>",
+    "@command.console.all.==true",
+    '@command.console.log.file=="all-test".log',
+    '@command.console.info("INFO_CHANNEL")'
+  ].join("\n"));
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.files["all-test.log"] || "", /INFO_CHANNEL/);
+  assert.match(result.files["all-test.log"] || "", /\d{4}-\d{2}-\d{2}T/);
+});
+
+test("console channels remain disabled when explicitly false", () => {
+  const out = outputOf([
+    "<type:dtech:code>",
+    "@command.console.info.==false",
+    '@command.console.info("HIDDEN_INFO")',
+    'print("VISIBLE_PROGRAM")'
+  ].join("\n"));
+  assert.doesNotMatch(out, /HIDDEN_INFO/);
+  assert.match(out, /VISIBLE_PROGRAM/);
+});
+
+test("arrays support float, bool and string values", () => {
+  const out = outputOf(program([
+    "@command.get.create.array.float.#floats",
+    "@command.get.create.array.bool.#flags",
+    "@command.get.create.array.string.#names",
+    "array.add.#floats.1.5",
+    "array.add.#flags.true",
+    'array.add.#names."DPLE"',
+    "array.get.#floats.print",
+    "array.get.#flags.print",
+    "array.get.#names.print"
+  ].join("\n")));
+  assert.match(out, /1.5/);
+  assert.match(out, /true/);
+  assert.match(out, /DPLE/);
+});
+
+test("comma line continuation joins command fragments", () => {
+  const out = outputOf(program([
+    "@command.get.create.variable.int.#number",
+    "set.#number.to.1,",
+    "+ 2",
+    'print("CONTINUED " #number)'
+  ].join("\n")));
+  assert.match(out, /CONTINUED 3/);
+});
+
+test("server binds to the explicitly configured loopback IP", async () => {
+  const net = require("node:net");
+  const http = require("node:http");
+  const probe = net.createServer();
+  await new Promise(resolve => probe.listen(0, "127.0.0.1", resolve));
+  const port = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dple-server-"));
+  const file = path.join(dir, "server.dple");
+  fs.writeFileSync(file, [
+    "<type:dtech:code>",
+    "@command.console.info.==true",
+    `@command.start.server.port."${port}".max.joins=="2".IP:"127.0.0.1"`
+  ].join("\n"));
+  const child = require("node:child_process").spawn(process.execPath, [interpreter, file], {
+    cwd: dir, stdio: ["pipe", "pipe", "pipe"]
+  });
+  let output = "";
+  child.stdout.on("data", chunk => { output += chunk.toString(); });
+  child.stderr.on("data", chunk => { output += chunk.toString(); });
+  try {
+    await new Promise((resolve, reject) => {
+      const started = Date.now();
+      const poll = () => {
+        if (/Listening on port/.test(output)) return resolve();
+        if (child.exitCode !== null) return reject(new Error(output));
+        if (Date.now() - started > 4000) return reject(new Error("Server did not start: " + output));
+        setTimeout(poll, 25);
+      };
+      poll();
+    });
+    const response = await new Promise((resolve, reject) => {
+      const req = http.get({host:"127.0.0.1",port,path:"/health"}, res => {
+        let body = "";
+        res.on("data", chunk => body += chunk);
+        res.on("end", () => resolve({status:res.statusCode,body}));
+      });
+      req.on("error", reject);
+      setTimeout(() => req.destroy(new Error("HTTP request timed out")), 2500);
+    });
+    assert.equal(response.status, 200);
+    assert.match(output, /Incoming request #1/);
+    child.stdin.write("accept 1\n");
+    await new Promise(resolve => setTimeout(resolve, 100));
+    child.stdin.write("shutdown\n");
+    await new Promise(resolve => child.once("exit", resolve));
+  } finally {
+    if (child.exitCode === null) child.kill();
+    fs.rmSync(dir, {recursive:true,force:true});
+  }
 });
