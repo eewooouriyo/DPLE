@@ -26,8 +26,8 @@ jobs:
           cat conformance.log
           echo "$result" > conformance-exit-code.txt
           exit 0
-      - name: Publish test report on pull request
-        if: always() && github.event_name == 'pull_request'
+      - name: Publish test report
+        if: always()
         uses: actions/github-script@v7
         with:
           script: |
@@ -35,13 +35,21 @@ jobs:
             const report = fs.existsSync('conformance.log')
               ? fs.readFileSync('conformance.log', 'utf8')
               : 'Test output was not generated.';
-            const body = '## DPLE documentation conformance report\\n\\n```text\\n' + report.slice(-60000) + '\\n```';
-            await github.rest.issues.createComment({
+            const prs = await github.rest.pulls.list({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body
+              state: 'open',
+              head: context.repo.owner + ':tests/full-docs-conformance'
             });
+            if (prs.data.length) {
+              const body = '## DPLE documentation conformance report\\n\\n```text\\n' + report.slice(-60000) + '\\n```';
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prs.data[0].number,
+                body
+              });
+            }
       - name: Set final status
         if: always()
         run: |
