@@ -314,7 +314,7 @@ test("documentation: keyboard input is assigned to @@input", () => {
   const out = outputOf(program([
     "@@input",
     'print("INPUT " @@input)'
-  ].join("\\n")), { input: "typed-value\\n" });
+  ].join("\n")), { input: "typed-value\n" });
   assert.match(out, /INPUT typed-value/);
 });
 
@@ -329,7 +329,7 @@ test("documentation: elseif evaluates the next condition", () => {
     'print("SECOND")',
     "}",
     'else.print("OTHER")'
-  ].join("\\n")));
+  ].join("\n")));
   assert.match(out, /SECOND/);
   assert.doesNotMatch(out, /FIRST|OTHER/);
 });
@@ -341,7 +341,7 @@ test("documentation: forever repeats until end stops the program", () => {
     "end",
     "}",
     'print("AFTER_FOREVER")'
-  ].join("\\n")));
+  ].join("\n")));
   assert.match(out, /FOREVER_TICK/);
   assert.doesNotMatch(out, /AFTER_FOREVER/);
 });
@@ -351,7 +351,7 @@ test("documentation: end.wait stops execution after waiting", () => {
     'print("BEFORE_WAIT_END")',
     "end.wait.(0)",
     'print("AFTER_WAIT_END")'
-  ].join("\\n")));
+  ].join("\n")));
   assert.match(out, /BEFORE_WAIT_END/);
   assert.doesNotMatch(out, /AFTER_WAIT_END/);
 });
@@ -367,7 +367,7 @@ test("documentation: console log writes enabled messages without crashing", () =
     "@command.console.info.==true",
     '@command.console.log.file=="conformance".log',
     '@command.console.info("LOG_MESSAGE")'
-  ].join("\\n"));
+  ].join("\n"));
   assert.match(out, /LOG_MESSAGE/);
 });
 
@@ -380,6 +380,6 @@ test("documentation: return exits the function and returns control to its caller
     "}",
     "double()",
     'print("CALLER_CONTINUES")'
-  ].join("\\n")));
+  ].join("\n")));
   assert.match(out, /CALLER_CONTINUES/);
 });
