@@ -697,6 +697,9 @@ function transformLine(line, lineNumber) {
         }
     }
 
+    if (line === "@@input") return { type: "input", line: lineNumber };
+    if (line === "@@input.mouse") return { type: "mouseInput", line: lineNumber };
+
     const parts =
         line.split(".");
     // ========================================================
@@ -1075,7 +1078,7 @@ function transformLine(line, lineNumber) {
     }
 
     if (parts[0] === "array" && parts[1] === "delete") {
-        return { type: "arrayDelete", name: parts[2], line: lineNumber };
+        return { type: "arrayDelete", name: (parts[2] || "").replace(/^\\(|\\)$/g, ""), line: lineNumber };
     }
 
     if (
@@ -1084,10 +1087,8 @@ function transformLine(line, lineNumber) {
     ) {
         return {
             type: "arrayRemove",
-            name:
-                parts[2],
-            line:
-                lineNumber
+            name: (parts[2] || "").replace(/^\\(|\\)$/g, ""),
+            line: lineNumber
         };
     }
 
@@ -1175,15 +1176,10 @@ function transformLine(line, lineNumber) {
     if (parts[0] === "for") {
         return {
             type: "block",
-            blockType:
-                "for",
-            value:
-                parts
-                    .slice(1)
-                    .join("."),
+            blockType: "for",
+            value: parts.slice(1).join(".").replace(/^\\(|\\)$/g, ""),
             body: [],
-            line:
-                lineNumber
+            line: lineNumber
         };
     }
 
@@ -2356,18 +2352,24 @@ async function executeNode(node) {
         // ====================================================
 
         case "arrayRemove": {
-            const array = state.arrays[node.name];
-            if (!Array.isArray(array)) {
-                dtechWarning(`Array ${node.name} does not exist.`);
-                return null;
+            const targetName = node.name;
+            const targetObject = state.variables[targetName];
+            let removed = 0;
+            for (const array of Object.values(state.arrays)) {
+                if (!Array.isArray(array)) continue;
+                for (let i = array.length - 1; i >= 0; i--) {
+                    const item = array[i];
+                    const matches = item === targetObject ||
+                        item === targetName ||
+                        (item && typeof item === "object" &&
+                         (item.name === targetName || item.id === targetName));
+                    if (matches) {
+                        array.splice(i, 1);
+                        removed++;
+                    }
+                }
             }
-            const target = node.name;
-            const index = array.findIndex(item =>
-                item === target || (item && typeof item === "object" &&
-                (item.name === target || item.id === target))
-            );
-            if (index >= 0) array.splice(index, 1);
-            else dtechWarning(`Object ${target} was not found in array.`);
+            if (!removed) dtechWarning(`Object ${targetName} was not found in any array.`);
             return null;
         }
 
@@ -2495,31 +2497,24 @@ async function executeNode(node) {
 
         case "block":
 
-            if (
-                node.blockType === "for"
-            ) {
-                const times =
-                    Number(
-                        evaluate(
-                            node.value
-                        )
-                    );
-
-                for (
-                    let i = 0;
-                    i < times;
-                    i++
-                ) {
-                    const result =
-                        await executeNodes(
-                            node.body
-                        );
-
-                    if (result) {
-                        return result;
+            if (node.blockType === "for") {
+                const clauses = String(node.value).split(",");
+                if (clauses.length !== 3) {
+                    dtechError("for requires (initialization, condition, change).", node.line);
+                    return null;
+                }
+                const [initialization, condition, change] = clauses.map(part => part.trim());
+                if (initialization) await executeCommandString(initialization);
+                let safety = 0;
+                while (evaluateCondition(condition)) {
+                    const result = await executeNodes(node.body);
+                    if (result) return result;
+                    if (change) await executeCommandString(change);
+                    if (++safety > 100000) {
+                        dtechError("For loop stopped for safety.", node.line);
+                        break;
                     }
                 }
-
                 return null;
             }
 
@@ -2770,13 +2765,16 @@ async function executeNode(node) {
         // SEND
         // ====================================================
 
-        case "send":
-
-            dtechInfo(
-                `[SEND] ${replaceVariables(node.text)}`
-            );
-
+        case "send": {
+            const message = replaceVariables(node.text);
+            dtechInfo(`[SEND] ${message}`);
+            const eventKey = `received("${message}")`;
+            for (const command of (state.eventos[eventKey] || [])) {
+                const result = await executeCommandString(command);
+                if (result) return result;
+            }
             return null;
+        }
 
         // ====================================================
         // WHEN
