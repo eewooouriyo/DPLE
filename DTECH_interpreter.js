@@ -799,17 +799,11 @@ function transformLine(line, lineNumber) {
             parts[2] === "create"
         ) {
             if (parts[3] === "variable") {
-                return {
-                    type: "createVariable",
-                    dataType:
-                        parts[4] || null,
-                    name:
-                        parts[5],
-                    line:
-                        lineNumber
-                };
+                return { type: "createVariable", dataType: parts[4] || null, name: parts[5], line: lineNumber };
             }
-
+            if (parts[3] === "dynamic") {
+                return { type: "createDynamic", name: parts[4], line: lineNumber };
+            }
             if (parts[3] === "array") {
                 return {
                     type: "arrayCreate",
@@ -1080,6 +1074,10 @@ function transformLine(line, lineNumber) {
         };
     }
 
+    if (parts[0] === "array" && parts[1] === "delete") {
+        return { type: "arrayDelete", name: parts[2], line: lineNumber };
+    }
+
     if (
         parts[0] === "array" &&
         parts[1] === "remove"
@@ -1220,15 +1218,17 @@ function transformLine(line, lineNumber) {
         };
     }
 
-    if (parts[0] === "while") {
-        const documented = line.match(/^while\((.+)\)\.then$/);
-        return {
-            type: "block",
-            blockType: "while",
+    if (parts[0] === "while" || /^while\\s*\\(/.test(line)) {
+        const documented = line.match(/^while\\s*\\((.+)\\)(?:\\.then)?$/);
+        return { type: "block", blockType: "while",
             condition: documented ? documented[1].replace(/^["']|["']$/g, "") : parts.slice(1).join("."),
-            body: [],
-            line: lineNumber
-        };
+            body: [], line: lineNumber };
+    }
+
+    if (parts[0] === "repeat") {
+        return { type: "block", blockType: "repeat",
+            value: parts.slice(1).join(".").replace(/^\\(|\\)$/g, ""),
+            body: [], line: lineNumber };
     }
 
     if (parts[0] === "function") {
@@ -2102,6 +2102,16 @@ async function executeNode(node) {
 
             return null;
 
+        case "createDynamic":
+            if (!node.name) {
+                dtechError("Dynamic variable requires a name.", node.line);
+                return null;
+            }
+            state.variables[node.name] = null;
+            delete state.tipos[node.name];
+            dtechInfo(`Dynamic variable created: ${node.name}`);
+            return null;
+
         // ====================================================
         // OBJECT
         // ====================================================
@@ -2345,16 +2355,30 @@ async function executeNode(node) {
         // ARRAY REMOVE
         // ====================================================
 
-        case "arrayRemove":
-
-            if (
-                state.arrays[node.name]
-            ) {
-                state.arrays[
-                    node.name
-                ].pop();
+        case "arrayRemove": {
+            const array = state.arrays[node.name];
+            if (!Array.isArray(array)) {
+                dtechWarning(`Array ${node.name} does not exist.`);
+                return null;
             }
+            const target = node.name;
+            const index = array.findIndex(item =>
+                item === target || (item && typeof item === "object" &&
+                (item.name === target || item.id === target))
+            );
+            if (index >= 0) array.splice(index, 1);
+            else dtechWarning(`Object ${target} was not found in array.`);
+            return null;
+        }
 
+        case "arrayDelete":
+            if (!Object.prototype.hasOwnProperty.call(state.arrays, node.name)) {
+                dtechWarning(`Array ${node.name} does not exist.`);
+                return null;
+            }
+            delete state.arrays[node.name];
+            delete state.tipos[node.name];
+            dtechInfo(`Array deleted: ${node.name}`);
             return null;
 
         // ====================================================
@@ -2496,6 +2520,19 @@ async function executeNode(node) {
                     }
                 }
 
+                return null;
+            }
+
+            if (node.blockType === "repeat") {
+                const times = Number(evaluate(node.value));
+                if (!Number.isSafeInteger(times) || times < 0) {
+                    dtechError("repeat requires a non-negative integer count.", node.line);
+                    return null;
+                }
+                for (let i = 0; i < times && state.running; i++) {
+                    const result = await executeNodes(node.body);
+                    if (result) return result;
+                }
                 return null;
             }
 
