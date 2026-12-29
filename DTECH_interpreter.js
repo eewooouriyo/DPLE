@@ -756,8 +756,9 @@ function transformLine(line, lineNumber) {
             parts[2] === "server"
         ) {
             let port = 1;
-            let maxJoins = 10;
-            const hostMatch = line.match(/\.IP:"([^"]+)"/);
+            const maxMatch = line.match(/\\.max\\.joins=="?(\\d+)"?/);
+            let maxJoins = maxMatch ? Number(maxMatch[1]) : 10;
+            const hostMatch = line.match(/\\.IP:"([^"]+)"/);
             const host = hostMatch ? hostMatch[1] : "0.0.0.0";
 
             for (
