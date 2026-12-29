@@ -405,7 +405,7 @@ test("array.delete removes the array itself and reports a second deletion", () =
 test("array.remove removes only the selected object and preserves other objects", () => {
   const out = outputOf(program([
     "@command.console.warning.==true",
-    "@command.get.create.array.string.#objects",
+    "@command.get.create.array.object.#objects",
     "@command.get.create.object.square.#first",
     "@command.get.create.object.circle.#second",
     "array.add.#objects.#first",
