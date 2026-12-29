@@ -64,7 +64,8 @@ get.(nombre de la lista).print consigue la lista y la imprime
 rename.(nombre) renombra una lista al nombre que quieras
 add.(tipo).("") añade a una lista
 create crea un array
-remove.(nombre) |elimina un array
+remove.(nombre) |elimina un OBJETO de un array
+delete.(nombre) |elimina un ARRAY
 
 file.(ruta). abre y mira o usa un archivo se debe especificar la ubicacion
 (subcomandos de file: 
