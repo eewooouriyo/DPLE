@@ -38,9 +38,9 @@ if (!fs.existsSync(file)) {
 
 const extension = path.extname(file).toLowerCase();
 
-if (extension !== ".dtech" && extension !== ".dteche") {
+if (extension !== ".dple" && extension !== ".dtech" && extension !== ".dteche") {
     console.error("DTECH ERROR: invalid extension.");
-    console.error("Expected .dtech or .dteche.");
+    console.error("Expected .dple, .dtech or .dteche.");
     process.exit(1);
 }
 
@@ -209,8 +209,11 @@ function getVariable(name) {
 
 function setVariable(name, value) {
     if (state.tipos[name]) {
-        const tipo =
-            state.tipos[name];
+        const tipo = state.tipos[name];
+
+        if (tipo === "int" && typeof value === "number" && Number.isSafeInteger(value)) {
+            value = BigInt(value);
+        }
 
         if (!validateType(value, tipo)) {
             dtechError(
@@ -227,11 +230,17 @@ function setVariable(name, value) {
 
 function validateType(value, type) {
     switch (type) {
-        case "int":
-            return Number.isInteger(value);
+        case "int": {
+            if (typeof value === "number" && Number.isSafeInteger(value)) {
+                value = BigInt(value);
+            }
+            return typeof value === "bigint" &&
+                value >= -(1n << 63n) &&
+                value <= (1n << 63n) - 1n;
+        }
 
         case "float":
-            return typeof value === "number";
+            return typeof value === "number" && Number.isFinite(value);
 
         case "string":
             return typeof value === "string";
@@ -303,44 +312,24 @@ function replaceVariables(text) {
 // ============================================================
 
 function evaluate(value) {
-    if (
-        value === undefined ||
-        value === null
-    ) {
-        return undefined;
+    if (value === undefined || value === null) return undefined;
+
+    value = String(value).trim();
+
+    if (value === "@@input") return getVariable("#input");
+
+    if (value.startsWith('"') && value.endsWith('"')) {
+        return replaceVariables(value.slice(1, -1));
     }
 
-    value =
-        String(value).trim();
+    if (value === "true") return true;
+    if (value === "false") return false;
 
-    if (
-        value.startsWith('"') &&
-        value.endsWith('"')
-    ) {
-        return replaceVariables(
-            value.slice(1, -1)
-        );
-    }
-
-    if (value === "true") {
-        return true;
-    }
-
-    if (value === "false") {
-        return false;
-    }
-
-    if (
-        value.startsWith("#") &&
-        hasVariable(value)
-    ) {
+    if (value.startsWith("#") && hasVariable(value)) {
         return getVariable(value);
     }
 
-    if (
-        value.startsWith("#") &&
-        state.arrays[value]
-    ) {
+    if (value.startsWith("#") && state.arrays[value]) {
         return state.arrays[value];
     }
 
@@ -351,166 +340,161 @@ function evaluate(value) {
 // EXPRESSIONS
 // ============================================================
 
+function tokenizeExpression(expression) {
+    const tokens = [];
+    let index = 0;
+
+    while (index < expression.length) {
+        const rest = expression.slice(index);
+
+        if (/^\s+/.test(rest)) {
+            index += rest.match(/^\s+/)[0].length;
+            continue;
+        }
+
+        const match =
+            rest.match(/^(?:#[A-Za-z_][A-Za-z0-9_]*|@@input|(?:\d+\.\d*|\.\d+|\d+)|[()+\-*/]|[A-Za-z_][A-Za-z0-9_]*)/);
+
+        if (!match) return null;
+
+        tokens.push(match[0]);
+        index += match[0].length;
+    }
+
+    return tokens;
+}
+
+function numericOperation(left, right, operator) {
+    const bothBigInt = typeof left === "bigint" && typeof right === "bigint";
+
+    if (bothBigInt) {
+        switch (operator) {
+            case "+": return left + right;
+            case "-": return left - right;
+            case "*": return left * right;
+            case "/":
+                if (right === 0n) throw new Error("Division by zero.");
+                return left / right;
+        }
+    }
+
+    const a = Number(left);
+    const b = Number(right);
+
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+        throw new Error("Invalid numeric expression.");
+    }
+
+    switch (operator) {
+        case "+": return a + b;
+        case "-": return a - b;
+        case "*": return a * b;
+        case "/":
+            if (b === 0) throw new Error("Division by zero.");
+            return a / b;
+    }
+
+    throw new Error("Unsupported arithmetic operator.");
+}
+
 function evaluateExpression(expression) {
-    expression =
-        String(expression).trim();
+    expression = String(expression).trim();
+    if (!expression) return 0;
 
-    if (
-        expression.startsWith('"') &&
-        expression.endsWith('"')
-    ) {
-        return evaluate(expression);
+    const tokens = tokenizeExpression(expression);
+    if (!tokens) {
+        if (hasVariable(expression)) return getVariable(expression);
+        if (expression === "true") return true;
+        if (expression === "false") return false;
+        return expression;
     }
 
-    if (expression.includes("==")) {
-        const parts =
-            expression.split("==");
+    let cursor = 0;
 
-        return (
-            evaluateExpression(parts[0]) ===
-            evaluateExpression(
-                parts.slice(1).join("==")
-            )
-        );
-    }
+    function primary() {
+        const token = tokens[cursor++];
+        if (token === undefined) throw new Error("Incomplete expression.");
 
-    if (expression.includes(">")) {
-        const parts =
-            expression.split(">");
-
-        return (
-            Number(
-                evaluateExpression(parts[0])
-            ) >
-            Number(
-                evaluateExpression(
-                    parts.slice(1).join(">")
-                )
-            )
-        );
-    }
-
-    if (expression.includes("<")) {
-        const parts =
-            expression.split("<");
-
-        return (
-            Number(
-                evaluateExpression(parts[0])
-            ) <
-            Number(
-                evaluateExpression(
-                    parts.slice(1).join("<")
-                )
-            )
-        );
-    }
-
-    const plus =
-        splitMath(expression, "+");
-
-    if (plus.length > 1) {
-        return plus.reduce(
-            (a, b) =>
-                Number(a) +
-                Number(
-                    evaluateExpression(b)
-                ),
-            0
-        );
-    }
-
-    const minus =
-        splitMath(expression, "-");
-
-    if (minus.length > 1) {
-        let result =
-            Number(
-                evaluateExpression(
-                    minus[0]
-                )
-            );
-
-        for (
-            let i = 1;
-            i < minus.length;
-            i++
-        ) {
-            result -= Number(
-                evaluateExpression(
-                    minus[i]
-                )
-            );
+        if (token === "+" || token === "-") {
+            const value = primary();
+            if (typeof value === "bigint") return token === "-" ? -value : value;
+            return token === "-" ? -Number(value) : Number(value);
         }
 
-        return result;
-    }
-
-    const multiply =
-        splitMath(expression, "*");
-
-    if (multiply.length > 1) {
-        return multiply.reduce(
-            (a, b) =>
-                Number(a) *
-                Number(
-                    evaluateExpression(b)
-                ),
-            1
-        );
-    }
-
-    const divide =
-        splitMath(expression, "/");
-
-    if (divide.length > 1) {
-        let result =
-            Number(
-                evaluateExpression(
-                    divide[0]
-                )
-            );
-
-        for (
-            let i = 1;
-            i < divide.length;
-            i++
-        ) {
-            result /=
-                Number(
-                    evaluateExpression(
-                        divide[i]
-                    )
-                );
+        if (token === "(") {
+            const value = addSub();
+            if (tokens[cursor++] !== ")") throw new Error("Missing closing parenthesis.");
+            return value;
         }
 
-        return result;
+        if (token === "@@input") return getVariable("#input");
+        if (token === "true") return true;
+        if (token === "false") return false;
+
+        if (token.startsWith("#")) {
+            if (!hasVariable(token)) throw new Error(`Variable ${token} does not exist.`);
+            return getVariable(token);
+        }
+
+        if (/^\d+$/.test(token)) return BigInt(token);
+        if (/^(?:\d+\.\d*|\.\d+)$/.test(token)) return Number(token);
+
+        if (hasVariable(token)) return getVariable(token);
+        return token;
     }
 
-    if (
-        expression !== "" &&
-        !Number.isNaN(
-            Number(expression)
-        )
-    ) {
-        return Number(expression);
+    function mulDiv() {
+        let value = primary();
+        while (tokens[cursor] === "*" || tokens[cursor] === "/") {
+            const operator = tokens[cursor++];
+            value = numericOperation(value, primary(), operator);
+        }
+        return value;
     }
 
-    if (hasVariable(expression)) {
-        return getVariable(expression);
+    function addSub() {
+        let value = mulDiv();
+        while (tokens[cursor] === "+" || tokens[cursor] === "-") {
+            const operator = tokens[cursor++];
+            value = numericOperation(value, mulDiv(), operator);
+        }
+        return value;
     }
 
-    return expression;
+    const result = addSub();
+    if (cursor !== tokens.length) {
+        throw new Error("Unexpected token in expression: " + tokens[cursor]);
+    }
+    return result;
+}
+
+function formatValue(value) {
+    if (typeof value === "bigint") return value.toString();
+    if (value === undefined) return "undefined";
+    if (value === null) return "null";
+    return String(value);
+}
+
+function evaluatePrintArgument(argument) {
+    const value = String(argument).trim();
+    const concatenated = value.match(/^"([\s\S]*?)"\s+(.+)$/);
+
+    if (concatenated) {
+        return concatenated[1].replace(/\\n/g, "\n") +
+            formatValue(evaluateExpression(concatenated[2]));
+    }
+
+    if (value.startsWith('"') && value.endsWith('"')) {
+        return evaluate(value);
+    }
+
+    return evaluate(value);
 }
 
 function splitMath(expression, operator) {
-    return expression
-        .split(operator)
-        .map(x => x.trim())
-        .filter(x => x !== "");
+    return expression.split(operator).map(x => x.trim()).filter(x => x !== "");
 }
 
-// ============================================================
 // PARSER
 // ============================================================
 
@@ -568,19 +552,11 @@ function parseSource(content) {
             continue;
         }
 
-        if (
-            line === "end" ||
-            line === "}"
-        ) {
+        if (line === "}" || (line === "end" && stack.length > 1)) {
             if (stack.length <= 1) {
-                dtechError(
-                    "END without an open nested block.",
-                    lineNumber
-                );
-
+                dtechError("Unexpected block terminator.", lineNumber);
                 continue;
             }
-
             stack.pop();
             continue;
         }
@@ -602,26 +578,39 @@ function parseSource(content) {
         }
 
         if (node.type === "elseIf") {
-            if (stack.length <= 1) {
-                dtechError(
-                    "ELSEIF without a previous block.",
-                    lineNumber
-                );
+            const parent = stack[stack.length - 1];
+            const previous = parent[parent.length - 1];
 
-                continue;
+            if (previous && previous.type === "block" && previous.blockType === "if") {
+                const branch = {
+                    condition: node.condition,
+                    body: [],
+                    line: node.line,
+                    elseCommand: null
+                };
+                previous.elseIfs = previous.elseIfs || [];
+                previous.elseIfs.push(branch);
+                stack.push(branch.body);
+            } else {
+                parent.push(node);
+                stack.push(node.body);
             }
+            continue;
+        }
 
-            stack.pop();
+        if (node.type === "else") {
+            const parent = stack[stack.length - 1];
+            const previous = parent[parent.length - 1];
 
-            const parent =
-                stack[
-                    stack.length - 1
-                ];
-
-            parent.push(node);
-
-            stack.push(node.body);
-
+            if (previous && previous.type === "block" && previous.blockType === "if") {
+                if (previous.elseIfs && previous.elseIfs.length) {
+                    previous.elseIfs[previous.elseIfs.length - 1].elseCommand = node.command;
+                } else {
+                    previous.elseCommand = node.command;
+                }
+            } else {
+                parent.push(node);
+            }
             continue;
         }
 
@@ -659,11 +648,7 @@ function transformLine(line, lineNumber) {
     // --------------------------------------------------------
 
     if (line.startsWith("print(")) {
-        const match =
-            line.match(
-                /^print\s*\("([\s\S]*)"\)$/
-            );
-
+        const match = line.match(/^print\s*\(([\s\S]*)\)$/);
         if (match) {
             return {
                 type: "print",
@@ -1216,32 +1201,33 @@ function transformLine(line, lineNumber) {
     }
 
     if (parts[0] === "if") {
+        const inline = line.match(/^if\.(.+?)\.(set|print|send|wait|array|file)\.(.+)$/);
+        if (inline) {
+            return {
+                type: "inlineIf",
+                condition: inline[1],
+                command: inline[2] + "." + inline[3],
+                line: lineNumber
+            };
+        }
+
         return {
             type: "block",
-            blockType:
-                "if",
-            condition:
-                parts
-                    .slice(1)
-                    .join("."),
+            blockType: "if",
+            condition: parts.slice(1).join("."),
             body: [],
-            line:
-                lineNumber
+            line: lineNumber
         };
     }
 
     if (parts[0] === "while") {
+        const documented = line.match(/^while\((.+)\)\.then$/);
         return {
             type: "block",
-            blockType:
-                "while",
-            condition:
-                parts
-                    .slice(1)
-                    .join("."),
+            blockType: "while",
+            condition: documented ? documented[1].replace(/^["']|["']$/g, "") : parts.slice(1).join("."),
             body: [],
-            line:
-                lineNumber
+            line: lineNumber
         };
     }
 
@@ -1374,6 +1360,10 @@ function transformLine(line, lineNumber) {
             line:
                 lineNumber
         };
+    }
+
+    if (line === "end") {
+        return { type: "end", line: lineNumber };
     }
 
     // ========================================================
@@ -1551,36 +1541,6 @@ function startNetworkClient() {
 // ============================================================
 // SERVER CONSOLE
 // ============================================================
-function startNetworkClient() {
-    return new Promise((resolve) => {
-        const python = spawn(
-            "python",
-            [
-                path.join(
-                    __dirname,
-                    "network.py"
-                )
-            ],
-            {
-                stdio: "inherit"
-            }
-        );
-
-        python.on("error", error => {
-            dtechError(
-                `Could not start network.py: ${error.message}`
-            );
-
-            resolve(1);
-        });
-
-        python.on("close", code => {
-            resolve(
-                code ?? 0
-            );
-        });
-    });
-}
 
 function showServerPrompt() {
     if (
@@ -1963,11 +1923,6 @@ rl.on("line", async input => {
 async function executeNode(node) {
 
     switch (node.type) {
-case "networkConnect":
-
-    await startNetworkClient();
-
-    return null;
         // ====================================================
         // NETWORK
         // ====================================================
@@ -2508,6 +2463,12 @@ case "networkConnect":
         // BLOCKS
         // ====================================================
 
+        case "inlineIf":
+            if (evaluateCondition(node.condition)) {
+                return await executeCommandString(node.command);
+            }
+            return null;
+
         case "block":
 
             if (
@@ -2562,19 +2523,22 @@ case "networkConnect":
                 return null;
             }
 
-            if (
-                node.blockType === "if"
-            ) {
-                if (
-                    evaluateCondition(
-                        node.condition
-                    )
-                ) {
-                    return await executeNodes(
-                        node.body
-                    );
+            if (node.blockType === "if") {
+                if (evaluateCondition(node.condition)) {
+                    return await executeNodes(node.body);
                 }
 
+                for (const branch of (node.elseIfs || [])) {
+                    if (evaluateCondition(branch.condition)) {
+                        return await executeNodes(branch.body);
+                    }
+                }
+
+                const fallback = node.elseIfs && node.elseIfs.length
+                    ? node.elseIfs[node.elseIfs.length - 1].elseCommand
+                    : node.elseCommand;
+
+                if (fallback) return await executeCommandString(fallback);
                 return null;
             }
 
@@ -2750,13 +2714,7 @@ case "networkConnect":
         // ====================================================
 
         case "print":
-
-            console.log(
-                replaceVariables(
-                    node.text
-                )
-            );
-
+            console.log(formatValue(evaluatePrintArgument(node.text)));
             return null;
 
         // ====================================================
@@ -2969,32 +2927,33 @@ case "networkConnect":
 // ============================================================
 
 function evaluateCondition(condition) {
+    condition = String(condition).trim();
 
-    condition =
-        condition.trim();
-
-    if (
-        condition.includes(".using.")
-    ) {
-        const parts =
-            condition.split(
-                ".using."
-            );
-
-        const left =
-            evaluate(parts[0]);
-
-        const right =
-            evaluate(parts[1]);
-
-        return left === right;
+    if (condition.includes(".using.")) {
+        const parts = condition.split(".using.");
+        return evaluate(parts[0]) === evaluate(parts.slice(1).join("."));
     }
 
-    return Boolean(
-        evaluateExpression(
-            condition
-        )
-    );
+    const operators = ["==", "!=", ">=", "<=", "=", ">", "<"];
+    for (const operator of operators) {
+        const index = condition.indexOf(operator);
+        if (index < 0) continue;
+
+        const left = evaluateExpression(condition.slice(0, index));
+        const right = evaluateExpression(condition.slice(index + operator.length));
+
+        switch (operator) {
+            case "==":
+            case "=": return left === right;
+            case "!=": return left !== right;
+            case ">": return typeof left === "bigint" && typeof right === "bigint" ? left > right : Number(left) > Number(right);
+            case "<": return typeof left === "bigint" && typeof right === "bigint" ? left < right : Number(left) < Number(right);
+            case ">=": return typeof left === "bigint" && typeof right === "bigint" ? left >= right : Number(left) >= Number(right);
+            case "<=": return typeof left === "bigint" && typeof right === "bigint" ? left <= right : Number(left) <= Number(right);
+        }
+    }
+
+    return Boolean(evaluateExpression(condition));
 }
 
 // ============================================================
@@ -3104,7 +3063,7 @@ function defaultValue(type) {
     switch (type) {
 
         case "int":
-            return 0;
+            return 0n;
 
         case "float":
             return 0.0;
@@ -3230,7 +3189,7 @@ async function run() {
         dtechDebug(
             `Variables: ${JSON.stringify(
                 state.variables,
-                null,
+                (key, value) => typeof value === "bigint" ? value.toString() + "n" : value,
                 2
             )}`
         );
