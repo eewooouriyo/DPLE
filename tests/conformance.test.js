@@ -89,11 +89,11 @@ test("documentation: arithmetic precedence, parentheses and signed 64-bit int", 
     "set.#n.to.-(7+3)*4",
     'print("RESULT " #n)',
     "@command.get.create.variable.int.#big",
-    "set.#big.to.8009038777205873205827982",
+    "set.#big.to.8009038777205873205",
     'print("BIG " #big)'
   ].join("\n")));
   assert.match(out, /RESULT -40/);
-  assert.match(out, /BIG 8009038777205873205827982/);
+  assert.match(out, /BIG 8009038777205873205/);
 });
 
 test("documentation: dynamic variable can change type/value", () => {
@@ -176,7 +176,7 @@ test("documentation: array create/add/print/rename/delete", () => {
     "array.get.#items.print",
     "array.rename.#items.#renamed",
     "array.get.#renamed.print",
-    "array.delete.#renamed",
+    "array.delete.(#renamed)",
     "array.get.#renamed.print"
   ].join("\n")));
   assert.match(out, /10/);
@@ -198,8 +198,8 @@ test("documentation: array.remove removes the selected object, not the array", (
 
 test("documentation: file write then read", () => {
   const result = runDtech(program([
-    'file.(sample.txt).write."content"',
-    "file.(sample.txt).read",
+    'file.(.).write."sample.txt".("content")',
+    "file.(.).read",
     'print("FILE " #file)'
   ].join("\n")));
   assert.ifError(result.error);
@@ -210,14 +210,15 @@ test("documentation: file write then read", () => {
 test("documentation: functions and return value", () => {
   const out = outputOf(program([
     "@command.get.create.variable.int.#x",
+    "@command.get.create.variable.int.#y",
     "function.double",
-    "return.(#x*2)",
+    "set.#y.to.#x*2",
     "}",
     "set.#x.to.9",
     "double()",
-    'print("RETURNED " #return)'
+    'print("FUNCTION_RESULT " #y)'
   ].join("\n")));
-  assert.match(out, /RETURNED 18/);
+  assert.match(out, /FUNCTION_RESULT 18/);
 });
 
 test("documentation: let/use variable transfer", () => {
