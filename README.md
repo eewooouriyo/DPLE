@@ -1,12 +1,12 @@
-# D-TECH Programming Language 🚀
+# D-TECH Programming Language 
 
-Welcome to **D-TECH**, my own custom programming language created from scratch!
+Welcome to **DPLE**, my own custom programming language created from scratch!
 
-> This Project was built with passion and dedication. Almost NO AI was used—the English documentation translation its the only thing made by ai.
+> This Project was built with passion and dedication. ***Almost*** NO AI was used—the English documentation translation its the only thing made by ai.
 
 ---
 
-## ⚠️ Status
+## Status
 
 - **Interpreter**: 🔧 **Currently in development** (not ready for production)
 - **Language Syntax**: 📝 Actively being updated and refined
@@ -16,7 +16,7 @@ Welcome to **D-TECH**, my own custom programming language created from scratch!
 
 ## 📚 Documentation
 
-- **English**: [dtech Documentation english](./dtech%20Documentation%20english)
+- **[DEPRECATED] English**: [(DEPRECATED) dtech Documentation english](./dtech%20Documentation%20english)
 - **Español**: [Documentacion de dtech en español](./Documentacion%20de%20dtech%20en%20espa%C3%B1ol)
 
 Example code: See [chat.dteche](./chat.dteche)
@@ -40,18 +40,18 @@ The D-TECH interpreter is still under development. If you're interested in:
 ### 2. 📦 Create Imports/Libraries
 D-TECH needs a robust ecosystem of libraries and imports. You can help by:
 - Creating utility libraries
+- Creating GUI libraries
 - Building standard library modules
 - Developing frameworks
-- Contributing to the first import library (currently in progress)
 
 ---
 
 ## 🛠️ Getting Started
 
 ### Quick Links
-- View the [Language Documentation (English)](./dtech%20Documentation%20english)
-- View the [Documentación del Lenguaje (Español)](./Documentacion%20de%20dtech%20en%20espa%C3%B1ol)
-- Check out example code in [chat.dteche](./chat.dteche)
+- View the [(DEPRECATED) Language Documentation (English)](./dtech%20Documentation%20english)
+- Mira la [Documentación del Lenguaje (Español)](./Documentacion%20de%20dtech%20en%20espa%C3%B1ol)
+- Check out example code in [chat.dple](./chat.dteche)
 
 ### Want to Help?
 1. **Fork** this repository
@@ -61,9 +61,9 @@ D-TECH needs a robust ecosystem of libraries and imports. You can help by:
 
 ---
 
-## 📖 About D-TECH
+## 📖 About DPLE
 
-D-TECH was created because I've always wanted to build my own programming language. This project represents my passion for programming language design and implementation.
+DPLE was created because I've always wanted to build my own programming language. This project represents my passion for programming language design and implementation.
 
 ### Key Goals
 - ✨ Create a unique and intuitive programming language
@@ -79,7 +79,7 @@ If you're interested in contributing or have questions about D-TECH:
 - Open an **Issue** for bugs, suggestions, or discussions
 - Submit a **Pull Request** with your contributions
 - Start a **Discussion** for general questions
-
+- Join my Discord server! [Deltazone (english and (mostly) spanish)](https://discord.gg/WtwSSvWDm4)
 ---
 
 **Made with ❤️ by eewooouriyo**
