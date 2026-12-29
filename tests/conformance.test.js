@@ -192,7 +192,7 @@ test("documentation: array create/add/print/rename/delete", () => {
 
 test("documentation: array.remove removes the selected object, not the array", () => {
   const out = outputOf(program([
-    "@command.get.create.array.string.#objects",
+    "@command.get.create.array.object.#objects",
     "@command.get.create.object.square.#obj",
     "array.add.#objects.#obj",
     "array.remove.(#obj)",
@@ -555,19 +555,28 @@ test("server binds to the explicitly configured loopback IP", async () => {
       };
       poll();
     });
-    const response = await new Promise((resolve, reject) => {
+    const responsePromise = new Promise((resolve, reject) => {
       const req = http.get({host:"127.0.0.1",port,path:"/health"}, res => {
         let body = "";
-        res.on("data", chunk => body += chunk);
+        res.on("data", chunk => body += chunk.toString());
         res.on("end", () => resolve({status:res.statusCode,body}));
       });
       req.on("error", reject);
-      setTimeout(() => req.destroy(new Error("HTTP request timed out")), 2500);
+      setTimeout(() => req.destroy(new Error("HTTP request timed out")), 4000);
     });
+    await new Promise((resolve, reject) => {
+      const started = Date.now();
+      const poll = () => {
+        if (/Incoming request #1/.test(output)) return resolve();
+        if (Date.now() - started > 2500) return reject(new Error("Request did not reach server: " + output));
+        setTimeout(poll, 20);
+      };
+      poll();
+    });
+    child.stdin.write("accept 1\\n");
+    const response = await responsePromise;
     assert.equal(response.status, 200);
-    assert.match(output, /Incoming request #1/);
-    child.stdin.write("accept 1\n");
-    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(response.body, "OK");
     child.stdin.write("shutdown\n");
     await new Promise(resolve => child.once("exit", resolve));
   } finally {
