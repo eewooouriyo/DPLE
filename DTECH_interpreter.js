@@ -1826,6 +1826,7 @@ async function shutdownServer() {
     state.server.pendingRequests.clear();
 
     state.running = false;
+    rl.close();
 
     console.log(
         "Server stopped."
@@ -3216,7 +3217,7 @@ async function run() {
             if (result && result.type === "repeatProgram") repeatLimit = result.times;
             else break;
             pass++;
-        } while (pass < repeatLimit && state.running);
+        } while (pass <= repeatLimit && state.running);
 
         if (
             state.server.running
