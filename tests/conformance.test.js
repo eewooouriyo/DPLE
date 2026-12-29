@@ -413,7 +413,7 @@ test("array.remove removes only the selected object and preserves other objects"
     "array.remove.(#first)",
     "array.get.#objects.print"
   ].join("\n")));
-  assert.match(out, /\\[ \\{ type: 'circle' \\} \\]/);
+  assert.ok(out.includes("[ { type: 'circle' } ]"));
 });
 
 test("array types reject values with incompatible types", () => {
