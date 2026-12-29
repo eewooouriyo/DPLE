@@ -308,3 +308,78 @@ test("documentation: comments are ignored", () => {
   ].join("\n")));
   assert.match(out, /COMMENT_OK/);
 });
+
+
+test("documentation: keyboard input is assigned to @@input", () => {
+  const out = outputOf(program([
+    "@@input",
+    'print("INPUT " @@input)'
+  ].join("\\n")), { input: "typed-value\\n" });
+  assert.match(out, /INPUT typed-value/);
+});
+
+test("documentation: elseif evaluates the next condition", () => {
+  const out = outputOf(program([
+    "@command.get.create.variable.int.#x",
+    "set.#x.to.2",
+    "if.#x==1",
+    'print("FIRST")',
+    "}",
+    "elseif.#x==2",
+    'print("SECOND")',
+    "}",
+    'else.print("OTHER")'
+  ].join("\\n")));
+  assert.match(out, /SECOND/);
+  assert.doesNotMatch(out, /FIRST|OTHER/);
+});
+
+test("documentation: forever repeats until end stops the program", () => {
+  const out = outputOf(program([
+    "forever",
+    'print("FOREVER_TICK")',
+    "end",
+    "}",
+    'print("AFTER_FOREVER")'
+  ].join("\\n")));
+  assert.match(out, /FOREVER_TICK/);
+  assert.doesNotMatch(out, /AFTER_FOREVER/);
+});
+
+test("documentation: end.wait stops execution after waiting", () => {
+  const out = outputOf(program([
+    'print("BEFORE_WAIT_END")',
+    "end.wait.(0)",
+    'print("AFTER_WAIT_END")'
+  ].join("\\n")));
+  assert.match(out, /BEFORE_WAIT_END/);
+  assert.doesNotMatch(out, /AFTER_WAIT_END/);
+});
+
+test("documentation: instruction executes its embedded command", () => {
+  const out = outputOf(program('instruccion.5.print("INSTRUCTION_OK")'));
+  assert.match(out, /INSTRUCTION_OK/);
+});
+
+test("documentation: console log writes enabled messages without crashing", () => {
+  const out = outputOf([
+    "<type:dtech:code>",
+    "@command.console.info.==true",
+    '@command.console.log.file=="conformance".log',
+    '@command.console.info("LOG_MESSAGE")'
+  ].join("\\n"));
+  assert.match(out, /LOG_MESSAGE/);
+});
+
+test("documentation: return exits the function and returns control to its caller", () => {
+  const out = outputOf(program([
+    "@command.get.create.variable.int.#x",
+    "set.#x.to.4",
+    "function.double",
+    "return.(#x*2)",
+    "}",
+    "double()",
+    'print("CALLER_CONTINUES")'
+  ].join("\\n")));
+  assert.match(out, /CALLER_CONTINUES/);
+});
