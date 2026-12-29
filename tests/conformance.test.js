@@ -572,7 +572,7 @@ test("server binds to the explicitly configured loopback IP", async () => {
       };
       poll();
     });
-    child.stdin.write("accept 1\\n");
+    child.stdin.write("accept 1\n");
     const response = await responsePromise;
     assert.equal(response.status, 200);
     assert.equal(response.body, "OK");
