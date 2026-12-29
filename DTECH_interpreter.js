@@ -1078,7 +1078,7 @@ function transformLine(line, lineNumber) {
     }
 
     if (parts[0] === "array" && parts[1] === "delete") {
-        return { type: "arrayDelete", name: (parts[2] || "").replace(/^\\(|\\)$/g, ""), line: lineNumber };
+        return { type: "arrayDelete", name: (parts[2] || "").replace(/^\(|\)$/g, ""), line: lineNumber };
     }
 
     if (
@@ -1087,7 +1087,7 @@ function transformLine(line, lineNumber) {
     ) {
         return {
             type: "arrayRemove",
-            name: (parts[2] || "").replace(/^\\(|\\)$/g, ""),
+            name: (parts[2] || "").replace(/^\(|\)$/g, ""),
             line: lineNumber
         };
     }
@@ -1124,6 +1124,16 @@ function transformLine(line, lineNumber) {
     // ========================================================
     // FILES
     // ========================================================
+
+    const documentedWrite = line.match(/^file\\.\\((.*?)\\)\\.write\\."([^"]+)"\\.\\("([\\s\\S]*)"\\)$/);
+    if (documentedWrite) {
+        return {
+            type: "fileWrite",
+            file: path.join(documentedWrite[1], documentedWrite[2]),
+            value: `"${documentedWrite[3]}"`,
+            line: lineNumber
+        };
+    }
 
     if (
         parts[0] === "file" &&
@@ -1177,7 +1187,7 @@ function transformLine(line, lineNumber) {
         return {
             type: "block",
             blockType: "for",
-            value: parts.slice(1).join(".").replace(/^\\(|\\)$/g, ""),
+            value: parts.slice(1).join(".").replace(/^\(|\)$/g, ""),
             body: [],
             line: lineNumber
         };
@@ -3125,11 +3135,8 @@ function cleanPath(filePath) {
             filePath
         );
 
-    filePath =
-        filePath.replace(
-            /^["']|["']$/g,
-            ""
-        );
+    filePath = filePath.replace(/^["']|["']$/g, "");
+    filePath = filePath.replace(/^\\(|\\)$/g, "");
 
     return path.resolve(
         path.dirname(file),
