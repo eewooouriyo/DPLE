@@ -83,6 +83,7 @@ const state = {
         running: false,
         port: 1,
         maxJoins: 10,
+        host: "0.0.0.0",
         connections: 0,
         server: null,
         consoleActive: false,
@@ -499,8 +500,15 @@ function splitMath(expression, operator) {
 // ============================================================
 
 function parseSource(content) {
-    const lines =
-        content.split(/\r?\n/);
+    const rawLines = content.split(/\r?\n/);
+    const lines = [];
+    for (let i = 0; i < rawLines.length; i++) {
+        let current = rawLines[i].trim();
+        while (current.endsWith(",") && i + 1 < rawLines.length) {
+            current = current.slice(0, -1).trimEnd() + rawLines[++i].trim().replace(/^,+/, "");
+        }
+        lines.push(current);
+    }
 
     const root = [];
     const stack = [root];
@@ -746,6 +754,8 @@ function transformLine(line, lineNumber) {
         ) {
             let port = 1;
             let maxJoins = 10;
+            const hostMatch = line.match(/\.IP:"([^"]+)"/);
+            const host = hostMatch ? hostMatch[1] : "0.0.0.0";
 
             for (
                 let i = 3;
@@ -789,6 +799,7 @@ function transformLine(line, lineNumber) {
                 type: "startServer",
                 port,
                 maxJoins,
+                host,
                 line: lineNumber
             };
         }
@@ -1486,26 +1497,22 @@ function transformLine(line, lineNumber) {
 // ============================================================
 
 async function executeNodes(nodes) {
-    for (const node of nodes) {
-
-        if (!state.running) {
-            break;
+    for (let index = 0; index < nodes.length;) {
+        if (!state.running) break;
+        if (nodes[index].type === "instruction") {
+            let end = index;
+            while (end + 1 < nodes.length && nodes[end + 1].type === "instruction") end++;
+            const batch = nodes.slice(index, end + 1).sort((a, b) => b.priority - a.priority);
+            for (const item of batch) {
+                const result = await executeNode(item);
+                if (result && ["return", "end", "repeatProgram"].includes(result.type)) return result;
+            }
+            index = end + 1;
+            continue;
         }
-
-        const result =
-            await executeNode(node);
-
-        if (
-            result &&
-            (
-                result.type === "return" ||
-                result.type === "end"
-            )
-        ) {
-            return result;
-        }
+        const result = await executeNode(nodes[index++]);
+        if (result && ["return", "end", "repeatProgram"].includes(result.type)) return result;
     }
-
     return null;
 }
 
@@ -1950,6 +1957,7 @@ async function executeNode(node) {
 
             state.server.maxJoins =
                 node.maxJoins;
+            state.server.host = node.host || "0.0.0.0";
 
             const server =
                 http.createServer(
@@ -2064,7 +2072,8 @@ async function executeNode(node) {
                     );
 
                     server.listen(
-                        state.server.port
+                        state.server.port,
+                        state.server.host
                     );
                 }
             );
@@ -2347,13 +2356,13 @@ async function executeNode(node) {
                     [];
             }
 
-            state.arrays[
-                node.name
-            ].push(
-                evaluate(
-                    node.value
-                )
-            );
+            const value = evaluate(node.value);
+            const arrayType = state.tipos[node.name];
+            if (arrayType && !validateType(value, arrayType)) {
+                dtechError(`Value added to ${node.name} does not match array type ${arrayType}.`, node.line);
+                return null;
+            }
+            state.arrays[node.name].push(value);
 
             return null;
 
@@ -2701,15 +2710,14 @@ async function executeNode(node) {
         // INSTRUCTION
         // ====================================================
 
-        case "instruction":
-
-            dtechDebug(
-                `Instruction priority ${node.priority}: ${node.command}`
-            );
-
-            return await executeCommandString(
-                node.command
-            );
+        case "instruction": {
+            if (!Number.isInteger(node.priority) || node.priority < 0 || node.priority > 10) {
+                dtechError("Instruction priority must be an integer from 0 to 10.", node.line);
+                return null;
+            }
+            dtechDebug(`Instruction priority ${node.priority}: ${node.command}`);
+            return await executeCommandString(node.command);
+        }
 
         // ====================================================
         // PRINT.LINE
@@ -2852,23 +2860,12 @@ async function executeNode(node) {
         // ====================================================
 
         case "endRepeat": {
-
-            const times =
-                Number(
-                    evaluate(
-                        node.times
-                    )
-                );
-
-            for (
-                let i = 0;
-                i < times;
-                i++
-            ) {
-                // Repeat marker.
+            const times = Number(evaluate(node.times));
+            if (!Number.isSafeInteger(times) || times < 1 || times > 10000) {
+                dtechError("end.repeat requires an integer from 1 to 10000.", node.line);
+                return null;
             }
-
-            return null;
+            return { type: "repeatProgram", times };
         }
 
         // ====================================================
@@ -2915,6 +2912,7 @@ async function executeNode(node) {
                 const result = await executeNodes(state.funciones[node.name]);
                 if (result && result.type === "return") {
                     state.returnValue = result.value;
+                    state.variables["#return"] = result.value;
                     return null;
                 }
                 return result;
@@ -3207,9 +3205,14 @@ async function run() {
             "Transformation completed."
         );
 
-        await executeNodes(
-            program.body
-        );
+        let pass = 1;
+        let repeatLimit = 1;
+        do {
+            const result = await executeNodes(program.body);
+            if (result && result.type === "repeatProgram") repeatLimit = result.times;
+            else break;
+            pass++;
+        } while (pass < repeatLimit && state.running);
 
         if (
             state.server.running
