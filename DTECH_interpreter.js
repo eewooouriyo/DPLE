@@ -552,7 +552,7 @@ function parseSource(content) {
             continue;
         }
 
-        if (line === "}" || (line === "end" && stack.length > 1)) {
+        if (line === "}") {
             if (stack.length <= 1) {
                 dtechError("Unexpected block terminator.", lineNumber);
                 continue;
@@ -2911,11 +2911,14 @@ async function executeNode(node) {
                 return null;
             }
 
-            return await executeNodes(
-                state.funciones[
-                    node.name
-                ]
-            );
+            {
+                const result = await executeNodes(state.funciones[node.name]);
+                if (result && result.type === "return") {
+                    state.returnValue = result.value;
+                    return null;
+                }
+                return result;
+            }
 
         // ====================================================
         // USE
